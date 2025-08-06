@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= title %></title>
+    <link rel='stylesheet' href='/stylesheets/style.css' />
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+  </head>
+  <body>
+    <div class="container mt-5">
+      <h1 class="text-center mb-4"><%= title %></h1>
+      
+      <!-- Botón para crear nuevo proyecto -->
+      <div class="row mb-4">
+        <div class="col-12 d-flex justify-content-end">
+          <a href="/nuevo-proyecto" class="btn btn-success">
+            <i class="bi bi-plus-circle"></i>
+            Nuevo Proyecto
+          </a>
+        </div>
+      </div>
+
+      <!-- Área para mensajes -->
+      <div id="mensaje-area" class="row mb-4" style="display: none;">
+        <div class="col-12">
+          <div id="mensaje-alert" class="alert alert-dismissible fade show" role="alert">
+            <span id="mensaje-texto"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Formulario de búsqueda por ID -->
+      <div class="row mb-4">
+        <div class="col-md-6 offset-md-3">
+          <div class="card">
+            <div class="card-header">
+              <h5 class="card-title mb-0">Buscar Proyecto por ID</h5>
+            </div>
+            <div class="card-body">
+              <form id="form-buscar" class="d-flex">
+                <input type="number" class="form-control me-2" id="input-id" placeholder="Ingrese el ID del proyecto" required>
+                <button type="submit" class="btn btn-primary">
+                  <i class="bi bi-search"></i>
+                  Buscar
+                </button>
+                <button type="button" class="btn btn-outline-secondary ms-2" id="btn-limpiar">
+                  <i class="bi bi-x-circle"></i>
+                  Limpiar
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla de todos los proyectos -->
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h5 class="card-title mb-0">Lista de Proyectos</h5>
+          <button class="btn btn-outline-primary btn-sm" id="btn-actualizar">
+            <i class="bi bi-arrow-clockwise"></i>
+            Actualizar
+          </button>
+        </div>
+        <div class="card-body">
+          <div id="loading" class="text-center" style="display: none;">
+            <div class="spinner-border" role="status">
+              <span class="visually-hidden">Cargando...</span>
+            </div>
+            <p class="mt-2">Cargando proyectos...</p>
+          </div>
+          
+          <div id="tabla-proyectos">
+            <!-- Aquí se cargarán los proyectos dinámicamente -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Resultado de búsqueda por ID -->
+      <div id="resultado-busqueda" class="row mt-4" style="display: none;">
+        <div class="col-12">
+          <div class="card">
+            <div class="card-header">
+              <h5 class="card-title mb-0">Resultado de Búsqueda</h5>
+            </div>
+            <div class="card-body" id="contenido-busqueda">
+              <!-- Aquí se mostrará el resultado de la búsqueda -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bootstrap JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Script para consumir la API -->
+    <script>
+      // URL base de la API
+      const API_BASE_URL = 'http://localhost:3000/api';
+      
+      // Elementos del DOM
+      const tablaTbody = document.getElementById('tabla-proyectos');
+      const loading = document.getElementById('loading');
+      const formBuscar = document.getElementById('form-buscar');
+      const inputId = document.getElementById('input-id');
+      const resultadoBusqueda = document.getElementById('resultado-busqueda');
+      const contenidoBusqueda = document.getElementById('contenido-busqueda');
+      const btnActualizar = document.getElementById('btn-actualizar');
+      const btnLimpiar = document.getElementById('btn-limpiar');
+      const mensajeArea = document.getElementById('mensaje-area');
+      const mensajeAlert = document.getElementById('mensaje-alert');
+      const mensajeTexto = document.getElementById('mensaje-texto');
+
+      // Función para mostrar loading
+      function mostrarLoading() {
+        loading.style.display = 'block';
+        tablaTbody.style.display = 'none';
+      }
+
+      // Función para ocultar loading
+      function ocultarLoading() {
+        loading.style.display = 'none';
+        tablaTbody.style.display = 'block';
+      }
+
+      // Función para mostrar mensajes
+      function mostrarMensaje(mensaje, tipo = 'success') {
+        mensajeTexto.innerHTML = `<i class="bi bi-${tipo === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'}"></i> ${mensaje}`;
+        mensajeAlert.className = `alert alert-${tipo} alert-dismissible fade show`;
+        mensajeArea.style.display = 'block';
+        
+        // Auto ocultar después de 5 segundos
+        setTimeout(() => {
+          mensajeArea.style.display = 'none';
+        }, 5000);
+      }
+
+      // Función para obtener el badge de calificación
+      function getBadgeCalificacion(calificacion) {
+        if (calificacion >= 7) return 'success';
+        if (calificacion >= 5) return 'warning';
+        return 'danger';
+      }
+
+      // Función para cargar todos los proyectos
+      async function cargarProyectos() {
+        try {
+          mostrarLoading();
+          
+          const response = await fetch(`${API_BASE_URL}/proyectos`);
+          const data = await response.json();
+          
+          if (data.success) {
+            mostrarProyectos(data.data);
+          } else {
+            mostrarError('Error al cargar proyectos');
+          }
+        } catch (error) {
+          console.error('Error:', error);
+          mostrarError('Error de conexión con el servidor');
+        } finally {
+          ocultarLoading();
+        }
+      }
+
+      // Función para mostrar los proyectos en la tabla
+      function mostrarProyectos(proyectos) {
+        if (proyectos.length === 0) {
+          tablaTbody.innerHTML = `
+            <div class="alert alert-info text-center" role="alert">
+              <i class="bi bi-info-circle"></i>
+              No hay proyectos registrados en la base de datos.
+            </div>
+          `;
+          return;
+        }
+
+        const tabla = `
+          <div class="table-responsive">
+            <table class="table table-striped table-hover">
+              <thead class="table-dark">
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Grupo</th>
+                  <th scope="col">Título</th>
+                  <th scope="col">Calificación</th>
+                  <th scope="col">Fecha Creación</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${proyectos.map(proyecto => `
+                  <tr>
+                    <td>${proyecto.id}</td>
+                    <td>${proyecto.grupo}</td>
+                    <td>${proyecto.titulo}</td>
+                    <td>
+                      <span class="badge bg-${getBadgeCalificacion(proyecto.calificacion)}">
+                        ${proyecto.calificacion}
+                      </span>
+                    </td>
+                    <td>${new Date(proyecto.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        
+        tablaTbody.innerHTML = tabla;
+      }
+
+      // Función para mostrar errores
+      function mostrarError(mensaje) {
+        tablaTbody.innerHTML = `
+          <div class="alert alert-danger text-center" role="alert">
+            <i class="bi bi-exclamation-triangle"></i>
+            ${mensaje}
+          </div>
+        `;
+      }
+
+      // Función para buscar proyecto por ID
+      async function buscarProyecto(id) {
+        try {
+          const response = await fetch(`${API_BASE_URL}/proyectos/${id}`);
+          const data = await response.json();
+          
+          if (data.success) {
+            mostrarResultadoBusqueda(data.data);
+          } else {
+            mostrarResultadoNoEncontrado();
+          }
+        } catch (error) {
+          console.error('Error:', error);
+          mostrarMensaje('Error de conexión al buscar el proyecto', 'danger');
+        }
+      }
+
+      // Función para mostrar resultado de búsqueda
+      function mostrarResultadoBusqueda(proyecto) {
+        contenidoBusqueda.innerHTML = `
+          <div class="row">
+            <div class="col-md-3">
+              <strong>ID:</strong> ${proyecto.id}
+            </div>
+            <div class="col-md-3">
+              <strong>Grupo:</strong> ${proyecto.grupo}
+            </div>
+            <div class="col-md-3">
+              <strong>Título:</strong> ${proyecto.titulo}
+            </div>
+            <div class="col-md-3">
+              <strong>Calificación:</strong> 
+              <span class="badge bg-${getBadgeCalificacion(proyecto.calificacion)}">
+                ${proyecto.calificacion}
+              </span>
+            </div>
+          </div>
+        `;
+        resultadoBusqueda.style.display = 'block';
+      }
+
+      // Función para mostrar resultado no encontrado
+      function mostrarResultadoNoEncontrado() {
+        contenidoBusqueda.innerHTML = `
+          <div class="alert alert-warning" role="alert">
+            <i class="bi bi-exclamation-triangle"></i>
+            No se encontró ningún proyecto con el ID especificado.
+          </div>
+        `;
+        resultadoBusqueda.style.display = 'block';
+      }
+
+      // Event Listeners
+      formBuscar.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = inputId.value.trim();
+        if (id) {
+          await buscarProyecto(id);
+        }
+      });
+
+      btnActualizar.addEventListener('click', cargarProyectos);
+
+      btnLimpiar.addEventListener('click', () => {
+        inputId.value = '';
+        resultadoBusqueda.style.display = 'none';
+      });
+
+      // Verificar si hay mensaje de éxito en la URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const mensaje = urlParams.get('mensaje');
+      if (mensaje) {
+        mostrarMensaje(decodeURIComponent(mensaje), 'success');
+        // Limpiar la URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+
+      // Cargar proyectos al cargar la página
+      document.addEventListener('DOMContentLoaded', cargarProyectos);
+    </script>
+  </body>
+</html>
